@@ -70,7 +70,8 @@ const D=JSON.parse(document.getElementById("D").textContent),T=D.tickets,app=doc
 const IV=[0,1,2,4,7,14,30],DAY=864e5;
 let S={cards:{},tk:{},qz:{},log:{},ts:0},ref=null,mode="локально",st,Q=null,Z=null,flt="all",srch="";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-const today=()=>new Date().toISOString().slice(0,10);
+const ds=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const today=()=>ds(new Date());
 const plain=h=>h.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
 const g=id=>S.cards[id]||{b:-1,d:0};
 const tkS=n=>S.tk[n]||(S.tk[n]={});
@@ -83,19 +84,37 @@ const SN=["не начат","в процессе","выучен"];
 const allIds=()=>T.flatMap(t=>t.s.map((_,i)=>t.n+"-"+i));
 const due=()=>allIds().filter(id=>{const c=g(id);return c.b>=0&&c.d<=Date.now()});
 const fresh=()=>allIds().filter(id=>g(id).b<0);
-function streak(){let n=0,d=new Date();if(!S.log[today()])d=new Date(Date.now()-DAY);while(S.log[d.toISOString().slice(0,10)]){n++;d=new Date(d-DAY)}return n}
-function head(){return `<header>${location.hash.slice(1)&&location.hash!=="#home"?`<button class="btn pri" onclick="location.hash='home'">← В меню</button>`:""}<h1 onclick="location.hash='home'">📚 Основы языкознания — экзамен</h1><span class="chip">${esc(mode)}</span><button class="btn" onclick="theme()">◐</button></header>`}
+function streak(){let n=0,d=new Date();if(!S.log[today()])d.setDate(d.getDate()-1);while(S.log[ds(d)]){n++;d.setDate(d.getDate()-1)}return n}
+function authUI(){return window.__authUI?window.__authUI():""}
+function head(){return `<header>${location.hash.slice(1)&&location.hash!=="#home"?`<button class="btn pri" onclick="location.hash='home'">← В меню</button>`:""}<h1 onclick="location.hash='home'">📚 Основы языкознания — экзамен</h1><span class="chip">${esc(mode)}</span>${authUI()}<button class="btn" onclick="theme()">◐</button></header>`}
 function theme(){const r=document.documentElement,d=r.dataset.theme==="dark"||(!r.dataset.theme&&matchMedia("(prefers-color-scheme:dark)").matches);r.dataset.theme=d?"light":"dark"}
 function home(){
  const ids=allIds(),d=due().length,nw=fresh().length,mastered=ids.filter(i=>g(i).b>=3).length,td=S.log[today()]||0;
  const tot=T.filter(t=>t.s.length).length,lr=T.filter(t=>stat(t.n)==2).length;
  let list=T.filter(t=>{if(!t.s.length)return false;if(flt!=="all"&&String(stat(t.n))!==flt)return false;if(srch){const q=srch.toLowerCase();return t.t.toLowerCase().includes(q)||t.s.some(s=>(s.h+" "+plain(s.html)).toLowerCase().includes(q))}return true});
  app.innerHTML=head()+`<div class="stat"><div><b>${lr}/${tot}</b><span>билетов выучено</span></div><div><b>${Math.round(100*mastered/Math.max(1,ids.length))}%</b><span>карточек усвоено</span></div><div><b>${d}</b><span>к повторению сегодня</span></div><div><b>${td}</b><span>ответов сегодня</span></div><div><b>🔥 ${streak()}</b><span>дней подряд</span></div></div>
- <div class="card"><div class="bar"><i style="width:${100*lr/tot}%"></i></div><div class="row" style="margin-top:12px"><button class="btn pri" onclick="location.hash='review'">Повторить (${d} + ${Math.min(10,nw)} новых)</button><button class="btn" onclick="location.hash='exam'">🎤 Экзамен: случайный билет</button><button class="btn" onclick="location.hash='quiz'">Тест по терминам</button></div></div>
+ ${plan()}<div class="card"><div class="bar"><i style="width:${100*lr/tot}%"></i></div><div class="row" style="margin-top:12px"><button class="btn pri" onclick="location.hash='review'">Повторить (${d} + ${Math.min(10,nw)} новых)</button><button class="btn" onclick="location.hash='exam'">🎤 Симуляция экзамена (3 билета)</button><button class="btn" onclick="location.hash='quiz'">Тест по терминам</button></div></div>
  <div class="row"><input type="search" id="sr" placeholder="Поиск по всем билетам…" value="${esc(srch)}" style="flex:1;min-width:200px"><select id="fl" style="width:auto"><option value="all">Все</option><option value="0">Не начаты</option><option value="1">В процессе</option><option value="2">Выучены</option></select></div>
- <div class="grid" style="margin-top:12px">${list.map(t=>`<button class="tk" onclick="location.hash='t${t.n}-read'"><b>Билет ${t.n}</b><small>${esc(t.t.length>92?t.t.slice(0,90)+"…":t.t)}</small><div class="bar"><i style="width:${100*mast(t.n)}%"></i></div><span class="mut">${t.s.length?SN[stat(t.n)]+" · "+t.s.length+" карт.":"нет материала"}</span></button>`).join("")||'<p class="mut">Ничего не найдено.</p>'}</div>`;
- const f=document.getElementById("fl");f.value=flt;f.onchange=()=>{flt=f.value;home()};
+ <div class="grid" style="margin-top:12px">${list.map(t=>`<button class="tk" onclick="location.hash='t${t.n}-read'"><b>Билет ${t.n}</b><small>${esc(t.t.length>92?t.t.slice(0,90)+"…":t.t)}</small><div class="bar"><i style="width:${100*mast(t.n)}%"></i></div><span class="mut">${t.s.length?SN[stat(t.n)]+" · "+t.s.length+" карт.":"нет материала"}</span></button>`).join("")||'<p class="mut">Ничего не найдено.</p>'}</div>${bk()}`;
+ bkInit();const ed=document.getElementById("ed");ed.onchange=()=>{const v=ed.value;if(v===""||+v.slice(0,4)>=2025){S.exam=v;save();document.getElementById("pm").innerHTML=pmsg()}};const f=document.getElementById("fl");f.value=flt;f.onchange=()=>{flt=f.value;home()};
  const s=document.getElementById("sr");s.oninput=()=>{srch=s.value;const p=s.selectionStart;home();const n=document.getElementById("sr");n.focus();n.setSelectionRange(p,p)}}
+function bk(){return `<div class="card" style="margin-top:18px"><b>💾 Резервная копия прогресса</b><p class="mut" style="margin:4px 0 8px">Сохраните прогресс в файл — так его можно перенести на другое устройство или в другой браузер. При загрузке данные объединяются с текущими, ничего не стирается.</p><div class="row"><button class="btn" id="bx">Скачать файл</button><label class="btn" style="cursor:pointer">Загрузить из файла<input type="file" id="bf" accept=".json,application/json" hidden></label></div><details id="bd" style="margin-top:8px"><summary class="mut">Код прогресса (если файл не скачивается)</summary><textarea id="bt" placeholder="Здесь можно скопировать свой код или вставить чужой и нажать «Применить»"></textarea><div class="row" style="margin-top:6px"><button class="btn" id="bc">Показать мой код</button><button class="btn" id="ba">Применить</button></div></details><p class="mut" id="bm"></p></div>`}
+function bkInit(){const q=id=>document.getElementById(id),m=x=>{q("bm").textContent=x};let dl=null;
+ if(window.claude)claude.use("downloads").then(x=>dl=x).catch(()=>{});
+ const mg=r=>{for(const k in r.cards){const a=S.cards[k],b=r.cards[k];if(!a||b.b>a.b)S.cards[k]=b}
+  for(const n in r.tk){const a=tkS(n),b=r.tk[n];a.read=a.read||b.read;if(b.oral&&(!a.oral||b.oral.best>a.oral.best))a.oral=b.oral;if(!a.note&&b.note)a.note=b.note;if(!a.tr&&b.tr){a.tr=b.tr;a.trd=b.trd}}
+  for(const n in (r.qz||{})){const a=S.qz[n],b=r.qz[n];if(!a||b.tot>a.tot)S.qz[n]=b}
+  for(const d in (r.log||{}))S.log[d]=Math.max(S.log[d]||0,r.log[d]);if(!S.exam&&r.exam)S.exam=r.exam;save()};
+ const ap=txt=>{let r;try{r=JSON.parse(txt)}catch(e){m("Не удалось прочитать: это не код прогресса.");return}
+  if(!r||typeof r!=="object"||!r.cards||!r.tk){m("В этих данных нет прогресса.");return}
+  if(r.v!==D.v){m("Этот файл от старой версии сайта — карточки изменились, загрузить его нельзя.");return}
+  mg(r);home();document.getElementById("bm").textContent="Прогресс загружен ✓"};
+ q("bx").onclick=()=>{const j=JSON.stringify(S),fn="lingvistika-progress-"+today()+".json";
+  if(dl)dl.save({filename:fn,data:j}).then(()=>m("Файл сохранён ✓")).catch(e=>{if(e&&e.code==="declined")m("Сохранение отменено.");else{q("bd").open=true;q("bt").value=j;m("Не удалось скачать — скопируйте код ниже.")}});
+  else{try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([j],{type:"application/json"}));a.download=fn;document.body.appendChild(a);a.click();a.remove()}catch(e){}q("bd").open=true;q("bt").value=j;m("Если файл не скачался — скопируйте код ниже.")}};
+ q("bf").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(ap)};
+ q("bc").onclick=()=>{q("bt").value=JSON.stringify(S);q("bt").select();m("Скопируйте код (Ctrl+C) и сохраните его в заметках.")};
+ q("ba").onclick=()=>ap(q("bt").value)}
 function ticket(n,tab){
  const t=T[n-1],tb=[["read","Читать"],["map","Mind-map"],["cards","Карточки"],["cloze","Пропуски"],["quiz","Тест"],["oral","Устный ответ"]];
  app.innerHTML=head()+`<div class="row"><button class="btn" onclick="location.hash='home'">← Все билеты</button>${n>1?`<button class="btn" onclick="location.hash='t${n==19?17:n-1}-${tab}'">‹</button>`:""}${n<40?`<button class="btn" onclick="location.hash='t${n==17?19:n+1}-${tab}'">›</button>`:""}<span class="chip">${SN[stat(n)]}</span></div><h2>Билет ${n}. ${esc(t.t)}</h2><div class="tabs">${tb.map(x=>`<a href="#t${n}-${x[0]}" class="${x[0]==tab?"on":""}">${x[1]}</a>`).join("")}</div><div id="box"></div>`;
@@ -158,8 +177,38 @@ function or(n,b,exam){const t=T[n-1],s=tkS(n);clearInterval(tmr);let sec=0,ph=0,
   else{const C=cov(tr,t);C.forEach((c,i)=>{if(ck[i]===undefined)ck[i]=c.ok});b.innerHTML=`<div class="card"><b>Ваш ответ</b><p>${tr.trim()?hl(tr,t):'<span class="mut">Расшифровка пуста — отмечайте пункты вручную.</span>'}</p><p class="mut">Подсвечены слова, совпавшие с терминами билета. Сверка приблизительная: проверьте и поправьте отметки.</p></div><div class="card"><b>План билета</b>${t.s.map((x,i)=>`<label class="ck"><input type="checkbox" data-i="${i}" ${ck[i]?"checked":""}><span>${esc(x.h)}${C[i].miss.length?`<br><span class="mut">Не прозвучало:</span> ${C[i].miss.slice(0,8).map(m=>`<span class="chp">${esc(m)}</span>`).join("")}`:""}</span></label><details style="margin:0 0 6px 28px"><summary class="mut">показать текст</summary><div class="md">${x.html}</div></details>`).join("")}<div class="row"><button class="btn ok" id="sv">Сохранить результат</button></div></div>`}
   if(q("go"))q("go").onclick=()=>{ph=1;draw();startRec();tmr=setInterval(()=>{sec++;const e=q("tm");if(e)e.textContent=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");else clearInterval(tmr)},1e3)};
   if(q("en"))q("en").onclick=()=>{tr=q("ta").value;stop();ph=2;draw()};
-  if(q("sv")){b.querySelectorAll("input").forEach(e=>e.onchange=()=>ck[e.dataset.i]=e.checked);q("sv").onclick=()=>{const p=Math.round(100*Object.values(ck).filter(Boolean).length/t.s.length);s.oral={last:p,best:Math.max(p,(s.oral||{}).best||0)};if(tr.trim()){s.tr=tr.trim().slice(0,6000);s.trd=today()}S.log[today()]=(S.log[today()]||0)+1;save();b.innerHTML=`<div class="card"><h2>Охват плана: ${p}%</h2><p>${p>=80?"Отлично, билет готов к экзамену.":"Пройдитесь по пропущенным пунктам в карточках и повторите ответ."}</p><div class="row"><button class="btn pri" id="nx2">${exam?"Следующий билет":"На главную"}</button></div></div>`;q("nx2").onclick=()=>{if(exam)exam_();else location.hash="home"}}}};draw()}
-function exam_(){app.innerHTML=head()+`<h2>🎤 Режим экзамена</h2><div id="box"></div>`;const c=T.filter(t=>t.s.length),w=c.map(t=>1.2-mast(t.n));let r=Math.random()*w.reduce((a,x)=>a+x,0),k=0;while(r>w[k]&&k<c.length-1){r-=w[k];k++}or(c[k].n,document.getElementById("box"),true)}
+  if(q("sv")){b.querySelectorAll("input").forEach(e=>e.onchange=()=>ck[e.dataset.i]=e.checked);q("sv").onclick=()=>{const p=Math.round(100*Object.values(ck).filter(Boolean).length/t.s.length);s.oral={last:p,best:Math.max(p,(s.oral||{}).best||0)};if(tr.trim()){s.tr=tr.trim().slice(0,6000);s.trd=today()}S.log[today()]=(S.log[today()]||0)+1;if(exam)EX.res[EX.i]={n,p};save();b.innerHTML=`<div class="card"><h2>Охват плана: ${p}%</h2><p>${p>=80?"Отлично, билет готов к экзамену.":"Пройдитесь по пропущенным пунктам в карточках и повторите ответ."}</p><div class="row"><button class="btn pri" id="nx2">${exam?(EX.i<2?"Следующий билет":"Итоги экзамена"):"На главную"}</button></div></div>`;q("nx2").onclick=()=>{if(exam)exNext();else location.hash="home"}}}};draw()}
+let EX=null;
+const dn=d=>{const a=d%10,b=d%100;return b>10&&b<15?"дней":a==1?"день":a>1&&a<5?"дня":"дней"};
+function pmsg(){const tk=T.filter(t=>t.s.length),rem=tk.filter(t=>stat(t.n)!==2).length,rc=allIds().filter(i=>g(i).b<3).length,e=S.exam;let m="Укажите дату экзамена — я посчитаю, сколько билетов в день нужно учить.";
+ if(e){const d=Math.round((new Date(e+"T00:00:00")-new Date(today()+"T00:00:00"))/DAY);
+  if(d<0)m="Дата экзамена уже прошла — выберите новую.";else if(d==0)m="Экзамен сегодня. Удачи! 🍀";
+  else if(!rem)m=`До экзамена <b>${d} ${dn(d)}</b>. Все билеты выучены — поддерживайте форму повторением и симуляцией экзамена.`;
+  else m=`До экзамена <b>${d} ${dn(d)}</b>. Осталось выучить <b>${rem}</b> из ${tk.length} билетов — нужно по <b>${(rem/d).toFixed(1).replace(".",",")}</b> билета в день (≈ ${Math.ceil(rc/d)} карточек в день).`}
+ return m}
+function plan(){return `<div class="card"><div class="row"><b>📅 Дата экзамена</b><input type="date" id="ed" min="${today()}" value="${esc(S.exam||"")}" style="width:auto"></div><p id="pm" style="margin:8px 0 0">${pmsg()}</p></div>`}
+function exam_(){app.innerHTML=head()+`<h2>🎤 Режим экзамена</h2><div class="card"><p>Как на настоящем экзамене: вам достаются <b>3 билета</b> — 2 случайных (без языков) и 1 по языкам (33–40). Сначала вы готовитесь сразу ко всем трём, затем отвечаете на все три подряд. Ответ записывается и расшифровывается, потом сверяется с билетами.</p><button class="btn pri" id="st">Вытянуть билеты</button></div>`;
+ document.getElementById("st").onclick=()=>{const ok=T.filter(t=>t.s.length&&t.n<33),lg=T.filter(t=>t.s.length&&t.n>=33);EX={l:shuf(ok).slice(0,2).map(t=>t.n).concat(shuf(lg).slice(0,1).map(t=>t.n)),ph:1,cur:0,sec:0,fin:"",rec:null,tr:"",ck:{},cv:{}};exView()}}
+function exView(){clearInterval(tmr);const q=id=>document.getElementById(id),L=EX.l.map(n=>T[n-1]);
+ const list=c=>L.map((x,i)=>`<div class="card" style="${c===i?"border:2px solid var(--ac)":""}"><b>Билет ${x.n}${x.n>=33?" · языки":""}.</b> ${esc(x.t)}</div>`).join("");
+ const tick=()=>{const e=q("tm");if(e)e.textContent=Math.floor(EX.sec/60)+":"+String(EX.sec%60).padStart(2,"0")};
+ const run=()=>{tick();tmr=setInterval(()=>{EX.sec++;tick()},1e3)};
+ const stopRec=()=>{if(EX.rec){EX.rec.on=false;try{EX.rec.stop()}catch(e){}}};
+ const startRec=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){q("sm").textContent="Этот браузер не умеет расшифровывать речь (нужен Chrome, Edge или Safari). Можно печатать ответ или диктовать клавиатурой телефона.";return}
+  const r=EX.rec=new SR();r.lang="ru-RU";r.continuous=true;r.interimResults=true;r.on=true;
+  r.onresult=e=>{let it="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)EX.fin+=x[0].transcript+" ";else it+=x[0].transcript}const ta=q("ta");if(ta)ta.value=EX.fin+it};
+  r.onerror=e=>{const m=q("sm");if(!m)return;if(e.error==="not-allowed"||e.error==="service-not-allowed"){r.on=false;m.textContent="Нет доступа к микрофону. Разрешите его в браузере или откройте страницу в отдельной вкладке; пока можно печатать текст вручную."}else if(e.error!=="no-speech"&&e.error!=="aborted")m.textContent="Ошибка распознавания: "+e.error};
+  r.onend=()=>{if(r.on)try{r.start()}catch(e){}};
+  try{r.start();q("sm").textContent="🔴 Идёт запись и расшифровка…"}catch(e){}};
+ if(EX.ph==1){app.innerHTML=head()+`<h2>🎤 Экзамен · подготовка</h2><p class="mut">Вам достались три билета. Подготовьтесь ко всем трём (без конспекта), затем нажмите «Готов(а)» и отвечайте подряд.</p>${list(-1)}<div class="row" style="margin-top:8px"><button class="btn pri" id="rd">Готов(а) отвечать</button></div>`;
+  q("rd").onclick=()=>{EX.prep=EX.sec;EX.sec=0;EX.ph=2;EX.fin=`— Билет ${EX.l[0]} —\n`;exView();startRec()}}
+ else if(EX.ph==2){const last=EX.cur>=2;app.innerHTML=head()+`<h2>🎤 Экзамен · ответ</h2>${list(EX.cur)}<div class="tm" id="tm">0:00</div><p class="mut" id="sm"></p><textarea class="tr" id="ta" placeholder="Здесь появится расшифровка ответа. Её можно править руками."></textarea><div class="row" style="margin-top:10px"><button class="btn pri" id="nx">${last?"Закончить экзамен":"Следующий билет →"}</button></div>`;
+  q("ta").value=EX.fin;q("ta").oninput=()=>{EX.fin=q("ta").value};run();if(EX.rec&&EX.rec.on)q("sm").textContent="🔴 Идёт запись и расшифровка…";
+  q("nx").onclick=()=>{const v=q("ta").value.trim();if(last){stopRec();EX.tr=v;EX.ph=3;EX.tot=EX.sec;const parts=v.split(/— Билет (\d+) —/);EX.tx={};for(let i=1;i<parts.length;i+=2)EX.tx[+parts[i]]=(parts[i+1]||"").trim();EX.l.forEach(n=>{EX.cv[n]=cov(EX.tx[n]||"",T[n-1]);EX.ck[n]=EX.cv[n].map(c=>c.ok)});exView()}else{EX.cur++;EX.fin=v+`\n\n— Билет ${EX.l[EX.cur]} —\n`;exView()}}}
+ else if(EX.ph==3){app.innerHTML=head()+`<h2>🎤 Экзамен · сверка</h2><p class="mut">Подсвечены слова, совпавшие с терминами билета. Сверка приблизительная: проверьте и поправьте отметки.</p>`+L.map(x=>{const n=x.n,C=EX.cv[n],tx=EX.tx[n]||"";return `<div class="card"><h3 style="margin:0 0 6px">Билет ${n}. ${esc(x.t)}</h3><p>${tx?hl(tx,x):'<span class="mut">Расшифровка пуста — отмечайте пункты вручную.</span>'}</p>${x.s.map((z,i)=>`<label class="ck"><input type="checkbox" data-n="${n}" data-i="${i}" ${EX.ck[n][i]?"checked":""}><span>${esc(z.h)}${C[i].miss.length?`<br><span class="mut">Не прозвучало:</span> ${C[i].miss.slice(0,8).map(m=>`<span class="chp">${esc(m)}</span>`).join("")}`:""}</span></label><details style="margin:0 0 6px 28px"><summary class="mut">показать текст</summary><div class="md">${z.html}</div></details>`).join("")}</div>`}).join("")+`<div class="row"><button class="btn ok" id="sv">Сохранить результаты</button></div>`;
+  app.querySelectorAll("input[data-n]").forEach(e=>e.onchange=()=>{EX.ck[e.dataset.n][e.dataset.i]=e.checked});
+  q("sv").onclick=()=>{const res=EX.l.map(n=>{const ck=EX.ck[n],p=Math.round(100*ck.filter(Boolean).length/ck.length),s=tkS(n);s.oral={last:p,best:Math.max(p,(s.oral||{}).best||0)};if(EX.tx[n]){s.tr=EX.tx[n].slice(0,6000);s.trd=today()}return{n,p}});S.log[today()]=(S.log[today()]||0)+3;save();const av=Math.round(res.reduce((a,x)=>a+x.p,0)/3),m=x=>Math.floor(x/60)+" мин";
+   app.innerHTML=head()+`<h2>Итоги экзамена</h2><div class="card"><div class="stat"><div><b>${av}%</b><span>средний охват плана</span></div><div><b>${m(EX.tot||0)}</b><span>ответ</span></div></div><ul>${res.map(x=>`<li>Билет ${x.n}: ${esc(T[x.n-1].t)} — <b>${x.p}%</b></li>`).join("")}</ul><div class="row"><button class="btn pri" onclick="exam_()">Новый экзамен</button><button class="btn" onclick="location.hash='home'">В меню</button></div></div>`}}}
 function R(){mig();clearInterval(tmr);const h=location.hash.slice(1)||"home",m=h.match(/^t(\d+)-(\w+)$/);window.scrollTo(0,0);if(m&&+m[1]>=1&&+m[1]<=40&&+m[1]!=18)ticket(+m[1],m[2]);else({review,exam:exam_,quiz})[h]?({review,exam:exam_,quiz})[h]():home()}
 addEventListener("hashchange",R);
 try{const l=JSON.parse(localStorage.getItem("lingv")||"null");if(l)S=Object.assign(S,l)}catch(e){}
@@ -167,4 +216,26 @@ R();
 (async()=>{try{if(!window.claude)return;const u=await claude.use("user"),db=await claude.use("db");if(!u||!db)return;const id=await u.id();if(!id)return;ref=db.collection("data/users/"+id).doc("progress");mode="аккаунт Claude · прогресс сохраняется";
  const sn=await ref.get();if(sn.exists){const r=JSON.parse(sn.data().j);if((r.ts||0)>(S.ts||0)){S=Object.assign({cards:{},tk:{},qz:{},log:{}},r);try{localStorage.setItem("lingv",JSON.stringify(S))}catch(e){}}}else save();
  if(!Q&&!Z&&!tmr)R()}catch(e){}})();
-</script></body></html>
+</script><script type="module">
+/* ====== НАСТРОЙКА FIREBASE: вставьте значения из консоли Firebase (см. README) ====== */
+const firebaseConfig={apiKey:"AIzaSyCcMQZSapAf2m0Di2BA6pcdRW832J9_R4Y",authDomain:"linguistics--1sem.firebaseapp.com",projectId:"linguistics--1sem",appId:"1:871209775475:web:3e96f8b860e22968409506"};
+/* ================================================================================== */
+const rerender=()=>{if(!Q&&!Z&&!tmr)R()};
+if(firebaseConfig.apiKey.startsWith("ВСТАВЬТЕ")){window.__authUI=()=>'<span class="chip">Вход не настроен</span>';rerender()}
+else try{
+ const B="https://www.gstatic.com/firebasejs/10.12.2/";
+ const [{initializeApp},{getAuth,onAuthStateChanged,signInWithPopup,signOut,GoogleAuthProvider,OAuthProvider},{getFirestore,doc,getDoc,setDoc}]=await Promise.all([import(B+"firebase-app.js"),import(B+"firebase-auth.js"),import(B+"firebase-firestore.js")]);
+ const fb=initializeApp(firebaseConfig),au=getAuth(fb),fs=getFirestore(fb);let u=null;
+ window.__authUI=()=>u?`<button class="btn" onclick="__so()">Выйти (${esc((u.displayName||u.email||"аккаунт").split(" ")[0])})</button>`:`<button class="btn pri" onclick="__si('google')">Войти через Google</button><button class="btn" onclick="__si('apple')">Войти через Apple</button>`;
+ window.__si=async p=>{try{let pr;if(p==="google")pr=new GoogleAuthProvider();else{pr=new OAuthProvider("apple.com");pr.addScope("email");pr.addScope("name")}await signInWithPopup(au,pr)}catch(e){alert("Не удалось войти: "+(e.code||e.message))}};
+ window.__so=()=>signOut(au);
+ onAuthStateChanged(au,async x=>{u=x;
+  if(x){const d=doc(fs,"users",x.uid);
+   try{const sn=await getDoc(d);if(sn.exists()){const r=JSON.parse(sn.data().j);if((r.ts||0)>(S.ts||0)){S=Object.assign({cards:{},tk:{},qz:{},log:{}},r);try{localStorage.setItem("lingv",JSON.stringify(S))}catch(e){}}}
+    ref={set:o=>setDoc(d,{j:o.j})};mode="аккаунт: "+(x.email||x.displayName||"вход выполнен");save()}
+   catch(e){mode="ошибка синхронизации";console.error(e)}}
+  else{ref=null;mode="локально"}
+  rerender()});
+}catch(e){window.__authUI=()=>'<span class="chip">Ошибка Firebase</span>';console.error(e);rerender()}
+</script>
+</body></html>
